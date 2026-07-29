@@ -10,5 +10,5 @@ Applications calling LLM providers directly are locked to one vendor, have no co
 - Provider-agnostic routing (Anthropic/OpenAI/etc.) with automatic fallback
 - Response caching for repeated prompts
 - Per-tenant cost tracking
-- `scripts/simulate.sh` — end-to-end script driving realistic prompt traffic, including a forced-provider-failure scenario to prove fallback works
+- `scripts/simulate.sh`: end-to-end script driving realistic prompt traffic, including a forced-provider-failure scenario to prove fallback works
 - Architecture diagram + tradeoffs section in README (why a gateway vs SDK-per-service)
