@@ -1,0 +1,8 @@
+{
+  "cache_ttl_ms": 60000,
+  "cooldown_ms": 5000,
+  "providers": [
+    { "type": "mock", "name": "mock-a", "base_url": "http://localhost:9101" },
+    { "type": "mock", "name": "mock-b", "base_url": "http://localhost:9102" }
+  ]
+}

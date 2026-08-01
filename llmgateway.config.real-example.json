@@ -1,0 +1,9 @@
+{
+  "_comment": "Example only, not used by docker-compose or the simulation. Requires ANTHROPIC_API_KEY and/or OPENAI_API_KEY to be set as real environment variables, never put a key in this file.",
+  "cache_ttl_ms": 60000,
+  "cooldown_ms": 5000,
+  "providers": [
+    { "type": "anthropic", "name": "anthropic", "model": "claude-3-5-haiku-20241022" },
+    { "type": "openai", "name": "openai", "model": "gpt-4o-mini" }
+  ]
+}
