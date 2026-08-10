@@ -1,6 +1,6 @@
 # Multi-Provider LLM Gateway
 
-A Go gateway that sits in front of multiple LLM providers: provider-agnostic routing with automatic fallback, response caching, and per-tenant cost tracking. Built to prove I understand the operational problems of depending on an LLM API in production, not just that I can call one.
+A Go gateway that sits in front of multiple LLM providers: provider-agnostic routing with automatic fallback, response caching, and per-tenant cost tracking. It addresses the operational problems of depending on an LLM API in production rather than the mechanics of calling one.
 
 ## A note on how this is tested, upfront
 
@@ -20,7 +20,7 @@ An application calling an LLM provider's API directly has three problems that on
 2. **No cost visibility.** Token usage and spend are whatever the provider's dashboard says, not something the application itself can see per customer or per feature.
 3. **A provider outage takes the application down with it.** If the one provider being called has an incident, every feature depending on it stops working, even though a second provider might be completely fine.
 
-## What I built
+## Components
 
 A gateway with a single `POST /v1/complete` endpoint that:
 
@@ -31,17 +31,17 @@ A gateway with a single `POST /v1/complete` endpoint that:
 
 Every provider, real or mock, implements the same `provider.Provider` interface, so the router, cache, and cost tracker never need to know which one they're actually talking to.
 
-## Why I made each choice the way I did
+## Design decisions
 
-**A separate `cmd/mockprovider` HTTP service instead of an in-process fake.** I could have made a fake `provider.Provider` implementation that just returns canned Go values with no network call at all. I built it as an actual small HTTP service instead, the same way `cmd/upstream` works in the gateway project, because the whole point of the end-to-end simulation is to prove the gateway behaves correctly over a real network call, including a real failure. An in-process fake can't be told "start failing" from an external chaos-toggle request the way a real running service can.
+**A separate `cmd/mockprovider` HTTP service instead of an in-process fake.** A fake `provider.Provider` returning canned Go values with no network call would be simpler. This is a real HTTP service instead, the same way `cmd/upstream` works in the gateway project, because the end-to-end simulation exists to prove the gateway behaves correctly over a real network call, including a real failure. An in-process fake cannot be told "start failing" from an external chaos-toggle request the way a running service can.
 
-**Fallback with a per-provider cooldown, not a full circuit breaker.** After a provider fails, it's skipped for a short window rather than retried on every request, but there's no failure-count threshold and no half-open trial state like the breaker in [[api-gateway-circuit-breaker]] has. I chose the simpler version here because LLM providers tend to fail in ways that last (an outage, a rate limit), not flap request to request, so the extra state a full breaker tracks wouldn't actually change the routing decisions this project makes. If every provider is in cooldown at once, the router tries all of them anyway rather than failing outright: a possibly-still-broken provider beats returning nothing.
+**Fallback with a per-provider cooldown, not a full circuit breaker.** After a provider fails, it's skipped for a short window rather than retried on every request, but there's no failure-count threshold and no half-open trial state like the breaker in [[api-gateway-circuit-breaker]] has. The simpler version fits because LLM providers tend to fail in ways that last, such as an outage or a rate limit, rather than flapping request to request, so the extra state a full breaker tracks would not change the routing decisions here. If every provider is in cooldown at once, the router tries all of them anyway rather than failing outright: a possibly-still-broken provider beats returning nothing.
 
 **An in-memory cache instead of the Redis-backed one from [[cache-aside-catalog]].** The interesting part of caching here is that a cache hit on an LLM response directly avoids a real, metered cost, not the caching mechanism itself. An in-process cache is enough to prove that. The honest limitation: if this gateway ran as multiple replicas, a cache hit on one replica wouldn't help the others, the same trade-off already documented for the rate limiter in the gateway project.
 
 **A hardcoded, comment-flagged pricing table instead of a live pricing lookup.** `internal/cost` estimates spend from a static table of per-token prices. Provider pricing changes over time and isn't something this project should be responsible for tracking live, so the table is explicitly commented as a snapshot, not a source of truth for a real invoice.
 
-**Tenant identification via a required header, not the JWT auth from the gateway project.** Every request must carry `X-Tenant-ID` so usage can be attributed correctly, but there's no authentication verifying that header is trustworthy. I left that out deliberately: [[api-gateway-circuit-breaker]] already proves I can build JWT auth, and a real deployment of this gateway would sit behind something like it rather than reimplementing the same auth layer a second time in a different project.
+**Tenant identification via a required header, not the JWT auth from the gateway project.** Every request must carry `X-Tenant-ID` so usage can be attributed correctly, but there's no authentication verifying that header is trustworthy. That is deliberate: `api-gateway-circuit-breaker` implements JWT auth in full, and a real deployment of this gateway sits behind such a layer rather than reimplementing it.
 
 **JSON config with API keys read from environment variables, never from the config file.** Same reasoning as the gateway project's config format (no extra dependency, plenty readable for this shape of data), plus one more constraint specific to this project: a committed config file should never be able to leak a provider API key, so keys are always read from the environment at startup instead.
 
@@ -113,7 +113,7 @@ go run ./cmd/simulate
 
 `.github/workflows/ci.yml`: `build-test` (build, vet, race-detector tests), `docker-build` (both Dockerfiles), and `e2e`, which runs the real `docker compose` stack and `scripts/simulate.sh` on GitHub's runners, verified locally against the actual compiled binaries (without Docker) before this was ever committed.
 
-## Known limitations (things I'd change for a real production system)
+## Scope
 
 - The cache and cost tracker are both in-memory and per-instance, not shared across replicas. Explained above, under "an in-memory cache."
 - The pricing table is a hardcoded snapshot that will drift out of date. Explained above, under "a hardcoded, comment-flagged pricing table."
